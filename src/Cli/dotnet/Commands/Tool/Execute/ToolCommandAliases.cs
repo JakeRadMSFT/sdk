@@ -51,8 +51,8 @@ internal static class ToolCommandAliases
     internal static bool IsPackageAlias(ParseResult parseResult) =>
         GetPackageId(parseResult.GetValue(Parser.RootCommand.DotnetSubCommand)) is not null;
 
-    // Both tools can spawn a built-in build or test. Explicitly opt their child SDK processes out,
-    // since an unset switch opts agent environments in.
+    // Both tools can spawn a built-in build or test. Keep their child SDK processes opted out,
+    // regardless of the parent setting.
     internal static void DisableBuiltInCommandRedirectForChild() =>
         Environment.SetEnvironmentVariable(RedirectEnvironmentVariable, "0");
 
