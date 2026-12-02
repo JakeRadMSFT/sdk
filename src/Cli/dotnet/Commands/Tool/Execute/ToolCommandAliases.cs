@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using Microsoft.DotNet.Cli.Extensions;
+using Microsoft.DotNet.Cli.Telemetry;
 using Microsoft.DotNet.Cli.Utils;
 
 namespace Microsoft.DotNet.Cli.Commands.Tool.Execute;
@@ -15,10 +16,21 @@ internal static class ToolCommandAliases
 {
     internal const string RedirectEnvironmentVariable = "DOTNET_CLI_USE_BUILDX_TESTX";
 
-    internal static bool IsRedirectEnabled => GetRedirectEnabled(Env.GetEnvironmentVariable(RedirectEnvironmentVariable));
+    internal const string AutoRedirectValue = "auto";
 
-    internal static bool GetRedirectEnabled(string? value) =>
-        EnvironmentVariableParser.ParseBool(value, defaultValue: false);
+    internal static bool IsRedirectEnabled =>
+        GetRedirectEnabled(
+            Env.GetEnvironmentVariable(RedirectEnvironmentVariable),
+            static () => new LLMEnvironmentDetectorForTelemetry().IsLLMEnvironment());
+
+    /// <summary>
+    /// Off unless opted in: a true value always enables the redirect, and <c>auto</c> enables it only
+    /// when an agent environment is detected.
+    /// </summary>
+    internal static bool GetRedirectEnabled(string? value, Func<bool> isAgentEnvironment) =>
+        string.Equals(value?.Trim(), AutoRedirectValue, StringComparison.OrdinalIgnoreCase)
+            ? isAgentEnvironment()
+            : EnvironmentVariableParser.ParseBool(value, defaultValue: false);
 
     internal static string? GetPackageId(string? commandName) => commandName switch
     {
@@ -39,7 +51,7 @@ internal static class ToolCommandAliases
         }
 
         string command = parseResult.RootSubCommandResult();
-        Reporter.Verbose.WriteLine($"Redirecting 'dotnet {command}' to 'dotnet {GetRedirectTarget(command)}' because {RedirectEnvironmentVariable} is enabled.");
+        Reporter.Verbose.WriteLine($"Redirecting 'dotnet {command}' to 'dotnet {GetRedirectTarget(command)}' because {RedirectEnvironmentVariable} is enabled (value: '{Env.GetEnvironmentVariable(RedirectEnvironmentVariable)}').");
         DisableBuiltInCommandRedirectForChild();
         args = redirectedArgs;
         return true;
