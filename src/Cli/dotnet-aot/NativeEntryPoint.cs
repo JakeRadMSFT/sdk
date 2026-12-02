@@ -4,6 +4,7 @@
 using Microsoft.DotNet.Cli.CommandFactory;
 using Microsoft.DotNet.Cli.CommandFactory.CommandResolution;
 using Microsoft.DotNet.Cli.Commands.Run;
+using Microsoft.DotNet.Cli.Commands.Tool.Execute;
 using Microsoft.DotNet.Cli.Extensions;
 using Microsoft.DotNet.Cli.Utils;
 using Microsoft.DotNet.Cli.Utils.Extensions;
@@ -235,9 +236,13 @@ static unsafe partial class NativeEntryPoint
                 CancellationToken aotCancellationToken =
                     processLifecycle is null ? cancellationToken : ProcessLifecycle.CancellationToken;
                 ParseResult? parseResult = null;
+                bool redirectInManaged;
                 using (var parse = Activities.Source.StartActivity("parse"))
                 {
                     parseResult = Parser.Parse(args);
+
+                    // Let the same runtime clear the redirect environment and launch the tool.
+                    redirectInManaged = ToolCommandAliases.ShouldHandleRedirectInManaged(parseResult);
                     mainActivity?.SetDisplayName(parseResult);
                 }
 
@@ -251,7 +256,7 @@ static unsafe partial class NativeEntryPoint
                 bool firstRunCompleted;
                 try
                 {
-                    firstRunCompleted = FirstRunExperience.Setup(parseResult);
+                    firstRunCompleted = !redirectInManaged && FirstRunExperience.Setup(parseResult);
                 }
                 catch (Exception ex)
                 {

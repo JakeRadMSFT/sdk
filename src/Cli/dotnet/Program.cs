@@ -8,6 +8,7 @@ using Microsoft.DotNet.Cli.Utils;
 using System.CommandLine.Parsing;
 using Microsoft.DotNet.Cli.CommandFactory;
 using Microsoft.DotNet.Cli.CommandFactory.CommandResolution;
+using Microsoft.DotNet.Cli.Commands.Tool.Execute;
 using Microsoft.DotNet.Cli.Telemetry;
 using Microsoft.DotNet.Cli.Utils.Extensions;
 using Microsoft.DotNet.ProjectTools;
@@ -132,6 +133,11 @@ public class Program
     internal static int ProcessArgsAndExecute(string[] args)
     {
         ParseResult parseResult = ParseArgs(args);
+        if (ToolCommandAliases.TryApplyBuiltInCommandRedirect(parseResult, ref args))
+        {
+            parseResult = ParseArgs(args);
+        }
+
         // Run the cross-cutting first-run experience (first-time-use notice, telemetry message,
         // ASP.NET dev cert, global-tools PATH, workload integrity check). Terminating options such as
         // "dotnet --version" are skipped inside Setup.
@@ -191,6 +197,11 @@ public class Program
         if (resolvedCommandSpec is null && TryRunFileBasedApp(parseResult) is { } fileBasedAppExitCode)
         {
             return fileBasedAppExitCode;
+        }
+
+        if (resolvedCommandSpec is null && ToolCommandAliases.TryParseAsToolExecute(parseResult, args) is { } toolExecuteParseResult)
+        {
+            return CommandInvocation.ExecuteInternalCommand(toolExecuteParseResult, cancellationToken);
         }
 
         var resolvedCommand = CommandFactoryUsingResolver.CreateOrThrow(commandName, resolvedCommandSpec);
