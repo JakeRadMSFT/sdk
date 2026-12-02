@@ -57,7 +57,8 @@ internal static class ToolCommandAliases
 
         string command = parseResult.RootSubCommandResult();
         Reporter.Verbose.WriteLine($"Redirecting 'dotnet {command}' to 'dotnet {GetRedirectTarget(command)}' because {RedirectEnvironmentVariable} is enabled (value: '{Env.GetEnvironmentVariable(RedirectEnvironmentVariable)}').");
-        DisableBuiltInCommandRedirectForChild();
+        // The tool inherits the switch, so its own 'dotnet build'/'dotnet test' calls redirect too.
+        // BuildX/TestX must set it to 0 for any inner call that needs the built-in command.
         s_redirectedBuiltInCommand = (command, args);
         args = redirectedArgs;
         return true;
@@ -95,11 +96,6 @@ internal static class ToolCommandAliases
 
     internal static bool IsPackageAlias(ParseResult parseResult) =>
         GetPackageId(parseResult.GetValue(Parser.RootCommand.DotnetSubCommand)) is not null;
-
-    // Both tools can spawn a built-in build or test. Keep their child SDK processes opted out,
-    // regardless of the parent setting.
-    internal static void DisableBuiltInCommandRedirectForChild() =>
-        Environment.SetEnvironmentVariable(RedirectEnvironmentVariable, "0");
 
     /// <summary>
     /// Replaces a redirectable built-in command with its tool alias, keeping every other argument.

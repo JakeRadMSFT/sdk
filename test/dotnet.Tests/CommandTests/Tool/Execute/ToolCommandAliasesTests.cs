@@ -79,7 +79,7 @@ namespace Microsoft.DotNet.Tests.ParserTests
         [DataRow("testx", "testx", "true", "true")]
         [DataRow("build", "buildx", "true", "auto")]
         [DataRow("test", "testx", "false", "auto")]
-        public void ToolDoesNotInheritRedirectSwitch(string command, string alias, string enableAot, string value)
+        public void ToolInheritsRedirectSwitch(string command, string alias, string enableAot, string value)
         {
             string directory = TestAssetsManager.CreateTestDirectory().Path;
             string variable = ToolCommandAliases.RedirectEnvironmentVariable;
@@ -87,12 +87,12 @@ namespace Microsoft.DotNet.Tests.ParserTests
             {
                 File.WriteAllText(
                     Path.Combine(directory, $"dotnet-{alias}.cmd"),
-                    $"@echo off\r\nif not \"%{variable}%\"==\"0\" exit /b 31\r\necho {alias} %*\r\n");
+                    $"@echo off\r\nif not \"%{variable}%\"==\"{value}\" exit /b 31\r\necho {alias} %*\r\n");
             }
             else
             {
                 string path = Path.Combine(directory, $"dotnet-{alias}");
-                File.WriteAllText(path, $"#!/bin/sh\nif [ \"${variable}\" != 0 ]; then exit 31; fi\nprintf '{alias} %s\\n' \"$*\"\n");
+                File.WriteAllText(path, $"#!/bin/sh\nif [ \"${variable}\" != \"{value}\" ]; then exit 31; fi\nprintf '{alias} %s\\n' \"$*\"\n");
                 File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
 

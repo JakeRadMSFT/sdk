@@ -137,10 +137,6 @@ public class Program
         {
             parseResult = ParseArgs(args);
         }
-        else if (ToolCommandAliases.IsRedirectEnabled && ToolCommandAliases.IsPackageAlias(parseResult))
-        {
-            ToolCommandAliases.DisableBuiltInCommandRedirectForChild();
-        }
 
         // Run the cross-cutting first-run experience (first-time-use notice, telemetry message,
         // ASP.NET dev cert, global-tools PATH, workload integrity check). Terminating options such as
