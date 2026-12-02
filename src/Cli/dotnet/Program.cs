@@ -133,6 +133,11 @@ public class Program
     internal static int ProcessArgsAndExecute(string[] args)
     {
         ParseResult parseResult = ParseArgs(args);
+        if (ToolCommandAliases.TryApplyBuiltInCommandRedirect(parseResult, ref args))
+        {
+            parseResult = ParseArgs(args);
+        }
+
         // Run the cross-cutting first-run experience (first-time-use notice, telemetry message,
         // ASP.NET dev cert, global-tools PATH, workload integrity check). Terminating options such as
         // "dotnet --version" are skipped inside Setup.

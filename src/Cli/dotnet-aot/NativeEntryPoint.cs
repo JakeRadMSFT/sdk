@@ -4,6 +4,7 @@
 using Microsoft.DotNet.Cli.CommandFactory;
 using Microsoft.DotNet.Cli.CommandFactory.CommandResolution;
 using Microsoft.DotNet.Cli.Commands.Run;
+using Microsoft.DotNet.Cli.Commands.Tool.Execute;
 using Microsoft.DotNet.Cli.Extensions;
 using Microsoft.DotNet.Cli.Utils;
 using Microsoft.DotNet.Cli.Utils.Extensions;
@@ -238,6 +239,14 @@ static unsafe partial class NativeEntryPoint
                 using (var parse = Activities.Source.StartActivity("parse"))
                 {
                     parseResult = Parser.Parse(args);
+
+                    // Redirect before dispatch so a redirected built-in (e.g. build -> buildx) resolves as an
+                    // external command here, or reaches the managed fallback with the rewritten args.
+                    if (ToolCommandAliases.TryApplyBuiltInCommandRedirect(parseResult, ref args))
+                    {
+                        parseResult = Parser.Parse(args);
+                    }
+
                     mainActivity?.SetDisplayName(parseResult);
                 }
 

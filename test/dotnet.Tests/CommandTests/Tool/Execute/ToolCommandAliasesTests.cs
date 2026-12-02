@@ -37,5 +37,33 @@ namespace Microsoft.DotNet.Tests.ParserTests
 
             ToolCommandAliases.TryParseAsToolExecute(Parser.Parse(args), args).Should().BeNull();
         }
+
+        [TestMethod]
+        [DataRow("build", "DOTNET_CLI_BUILD_COMMAND", "buildx")]
+        [DataRow("test", "DOTNET_CLI_TEST_COMMAND", "testx")]
+        public void BuiltInCommandRedirectsWhenEnvironmentVariableIsSet(string command, string variable, string target)
+        {
+            string[] args = ["-d", command, "App.csproj", "-c", "Release", "--", command];
+
+            var redirected = ToolCommandAliases.TryRedirectBuiltInCommand(
+                Parser.Parse(args), args, name => name == variable ? target : null, out string? environmentVariable);
+
+            redirected.Should().Equal("-d", target, "App.csproj", "-c", "Release", "--", command);
+            environmentVariable.Should().Be(variable);
+        }
+
+        [TestMethod]
+        [DataRow("build", null)]
+        [DataRow("build", "")]
+        [DataRow("build", "build")]
+        [DataRow("publish", "buildx")]
+        public void BuiltInCommandIsNotRedirected(string command, string? target)
+        {
+            string[] args = [command];
+
+            ToolCommandAliases.TryRedirectBuiltInCommand(Parser.Parse(args), args, _ => target, out string? environmentVariable)
+                .Should().BeNull();
+            environmentVariable.Should().BeNull();
+        }
     }
 }
