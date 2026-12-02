@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using Microsoft.DotNet.Cli.Extensions;
+using Microsoft.DotNet.Cli.Telemetry;
 using Microsoft.DotNet.Cli.Utils;
 
 namespace Microsoft.DotNet.Cli.Commands.Tool.Execute;
@@ -15,8 +16,21 @@ internal static class ToolCommandAliases
 {
     internal const string RedirectEnvironmentVariable = "DOTNET_CLI_USE_BUILDX_TESTX";
 
-    internal static bool IsRedirectEnabled => EnvironmentVariableParser.ParseBool(
-        Env.GetEnvironmentVariable(RedirectEnvironmentVariable), defaultValue: false);
+    internal static bool IsRedirectEnabled
+    {
+        get
+        {
+            string? value = Env.GetEnvironmentVariable(RedirectEnvironmentVariable);
+            return GetRedirectEnabled(
+                value,
+                value is null && new LLMEnvironmentDetectorForTelemetry().IsLLMEnvironment());
+        }
+    }
+
+    internal static bool GetRedirectEnabled(string? value, bool isAgentEnvironment) =>
+        value is null
+            ? isAgentEnvironment
+            : EnvironmentVariableParser.ParseBool(value, defaultValue: false);
 
     internal static string? GetPackageId(string? commandName) => commandName switch
     {
@@ -37,8 +51,9 @@ internal static class ToolCommandAliases
         }
 
         string command = parseResult.RootSubCommandResult();
-        Reporter.Verbose.WriteLine($"Redirecting 'dotnet {command}' to 'dotnet {GetRedirectTarget(command)}' because {RedirectEnvironmentVariable} is enabled.");
-        ClearBuiltInCommandRedirect();
+        Reporter.Verbose.WriteLine(
+            $"Redirecting 'dotnet {command}' to 'dotnet {GetRedirectTarget(command)}' because {RedirectEnvironmentVariable} is enabled or an LLM environment was detected.");
+        DisableBuiltInCommandRedirectForChild();
         args = redirectedArgs;
         return true;
     }
@@ -49,9 +64,10 @@ internal static class ToolCommandAliases
     internal static bool IsPackageAlias(ParseResult parseResult) =>
         GetPackageId(parseResult.GetValue(Parser.RootCommand.DotnetSubCommand)) is not null;
 
-    // Both tools can spawn a built-in build or test. Do not pass the opt-in on to them.
-    internal static void ClearBuiltInCommandRedirect() =>
-        Environment.SetEnvironmentVariable(RedirectEnvironmentVariable, null);
+    // Both tools can spawn a built-in build or test. Explicitly opt their child SDK processes out,
+    // since an unset switch opts agent environments in.
+    internal static void DisableBuiltInCommandRedirectForChild() =>
+        Environment.SetEnvironmentVariable(RedirectEnvironmentVariable, "0");
 
     /// <summary>
     /// Replaces a redirectable built-in command with its tool alias, keeping every other argument.

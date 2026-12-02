@@ -139,7 +139,7 @@ public class Program
         }
         else if (ToolCommandAliases.IsRedirectEnabled && ToolCommandAliases.IsPackageAlias(parseResult))
         {
-            ToolCommandAliases.ClearBuiltInCommandRedirect();
+            ToolCommandAliases.DisableBuiltInCommandRedirectForChild();
         }
 
         // Run the cross-cutting first-run experience (first-time-use notice, telemetry message,

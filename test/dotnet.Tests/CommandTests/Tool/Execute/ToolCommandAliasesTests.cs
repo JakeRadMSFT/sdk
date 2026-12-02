@@ -62,10 +62,24 @@ namespace Microsoft.DotNet.Tests.ParserTests
         }
 
         [TestMethod]
-        [DataRow("build", "buildx", "true")]
-        [DataRow("test", "testx", "false")]
-        [DataRow("testx", "testx", "true")]
-        public void ToolDoesNotInheritRedirectSwitch(string command, string alias, string enableAot)
+        [DataRow("1", false, true)]
+        [DataRow("true", false, true)]
+        [DataRow("0", true, false)]
+        [DataRow("false", true, false)]
+        [DataRow("invalid", true, false)]
+        [DataRow(null, true, true)]
+        [DataRow(null, false, false)]
+        public void RedirectUsesAgentDetectionUnlessExplicitlyConfigured(string? value, bool isAgentEnvironment, bool expected)
+        {
+            ToolCommandAliases.GetRedirectEnabled(value, isAgentEnvironment).Should().Be(expected);
+        }
+
+        [TestMethod]
+        [DataRow("build", "buildx", "true", false)]
+        [DataRow("test", "testx", "false", false)]
+        [DataRow("testx", "testx", "true", false)]
+        [DataRow("build", "buildx", "true", true)]
+        public void ToolDoesNotInheritRedirectSwitch(string command, string alias, string enableAot, bool enableForAgent)
         {
             string directory = TestAssetsManager.CreateTestDirectory().Path;
             string variable = ToolCommandAliases.RedirectEnvironmentVariable;
@@ -73,20 +87,31 @@ namespace Microsoft.DotNet.Tests.ParserTests
             {
                 File.WriteAllText(
                     Path.Combine(directory, $"dotnet-{alias}.cmd"),
-                    $"@echo off\r\nif defined {variable} exit /b 31\r\necho {alias} %*\r\n");
+                    $"@echo off\r\nif not \"%{variable}%\"==\"0\" exit /b 31\r\necho {alias} %*\r\n");
             }
             else
             {
                 string path = Path.Combine(directory, $"dotnet-{alias}");
-                File.WriteAllText(path, $"#!/bin/sh\nif [ \"${{{variable}+set}}\" ]; then exit 31; fi\nprintf '{alias} %s\\n' \"$*\"\n");
+                File.WriteAllText(path, $"#!/bin/sh\nif [ \"${variable}\" != 0 ]; then exit 31; fi\nprintf '{alias} %s\\n' \"$*\"\n");
                 File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
 
-            new DotnetCommand(Log, command, "App.csproj", "--no-server")
+            var dotnetCommand = new DotnetCommand(Log, command, "App.csproj", "--no-server");
+            if (enableForAgent)
+            {
+                dotnetCommand
+                    .WithEnvironmentVariable("AI_AGENT", "github_copilot_app_agent");
+                dotnetCommand.EnvironmentToRemove.Add(variable);
+            }
+            else
+            {
+                dotnetCommand.WithEnvironmentVariable(variable, "true");
+            }
+
+            dotnetCommand
                 .WithWorkingDirectory(directory)
                 .WithEnvironmentVariable("PATH", directory + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"))
                 .WithEnvironmentVariable("DOTNET_CLI_ENABLEAOT", enableAot)
-                .WithEnvironmentVariable(variable, "true")
                 .Execute()
                 .Should().Pass().And.HaveStdOutContaining($"{alias} App.csproj --no-server");
         }
