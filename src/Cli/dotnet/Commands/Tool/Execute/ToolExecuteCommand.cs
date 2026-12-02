@@ -119,6 +119,33 @@ internal sealed class ToolExecuteCommand : CommandBase<ToolExecuteCommandDefinit
             }
         }
 
+        IToolPackage toolPackage;
+        try
+        {
+            toolPackage = await AcquireToolAsync(packageId, versionRange, toolLocationActivity, cancellationToken);
+        }
+        catch (Exception e) when (IsAcquisitionFailure(e) && ToolCommandAliases.CanFallBackToBuiltInCommand)
+        {
+            toolLocationActivity?.Stop();
+            return ToolCommandAliases.FallBackToBuiltInCommand(e, cancellationToken);
+        }
+
+        using var toolExecuteActivity = Activities.Source.StartActivity("execute-tool");
+        toolExecuteActivity?.SetTag("tool.package.id", packageId.ToString());
+        toolExecuteActivity?.SetTag("tool.package.version", toolPackage.Version.ToString());
+        toolExecuteActivity?.SetTag("tool.runner", toolPackage.Command.Runner);
+        var commandSpec = ToolCommandSpecCreator.CreateToolCommandSpec(toolPackage.Command.Name.Value, toolPackage.Command.Executable.Value, toolPackage.Command.Runner, _allowRollForward, _forwardArguments);
+        var command = CommandFactoryUsingResolver.Create(commandSpec);
+        var result = command.Execute(cancellationToken);
+        return result.ExitCode;
+    }
+
+    private async Task<IToolPackage> AcquireToolAsync(
+        PackageId packageId,
+        VersionRange? versionRange,
+        System.Diagnostics.Activity? toolLocationActivity,
+        CancellationToken cancellationToken)
+    {
         var packageLocation = new PackageLocation(
                 nugetConfig: _configFile != null ? new(_configFile) : null,
                 sourceFeedOverrides: _sources,
@@ -197,14 +224,7 @@ internal sealed class ToolExecuteCommand : CommandBase<ToolExecuteCommandDefinit
                 restoreActionConfig: _restoreActionConfig);
         }
 
-        using var toolExecuteActivity = Activities.Source.StartActivity("execute-tool");
-        toolExecuteActivity?.SetTag("tool.package.id", packageId.ToString());
-        toolExecuteActivity?.SetTag("tool.package.version", toolPackage.Version.ToString());
-        toolExecuteActivity?.SetTag("tool.runner", toolPackage.Command.Runner);
-        var commandSpec = ToolCommandSpecCreator.CreateToolCommandSpec(toolPackage.Command.Name.Value, toolPackage.Command.Executable.Value, toolPackage.Command.Runner, _allowRollForward, _forwardArguments);
-        var command = CommandFactoryUsingResolver.Create(commandSpec);
-        var result = command.Execute(cancellationToken);
-        return result.ExitCode;
+        return toolPackage;
     }
 
     internal static async Task<(NuGetVersion? version, PackageSource? source)> ProbeFeedsForBestVersionAsync(
@@ -253,6 +273,9 @@ internal sealed class ToolExecuteCommand : CommandBase<ToolExecuteCommandDefinit
            versionRange.MinVersion == versionRange.MaxVersion &&
            versionRange.IsMinInclusive &&
            versionRange.IsMaxInclusive;
+
+    private static bool IsAcquisitionFailure(Exception exception)
+        => exception is NuGetPackageInstallerException or ToolPackageException || IsFeedProbeFailure(exception);
 
     private static bool IsFeedProbeFailure(Exception exception)
         => exception is NuGetPackageNotFoundException or FatalProtocolException or HttpRequestException ||

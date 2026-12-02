@@ -161,6 +161,8 @@ redirection regardless of the environment, and `auto` enables it only in environ
 before launching either tool so their own SDK calls run the built-in commands. Unresolved aliases use `dotnet tool exec`
 with the standard NuGet configuration from the current working directory, including package source
 mapping. Configure the feed for the tool packages in `NuGet.Config`; the SDK does not select a feed.
+If a redirected command cannot acquire its tool, it reports the cause and recovery options, then runs
+the built-in command instead.
 
 **No-build file launch** — `AotRunCommand` handles explicit `--file` and positional
 `dotnet run <path> --no-build` when the prior cache records a synthetic CSC build. Positional discovery runs natively

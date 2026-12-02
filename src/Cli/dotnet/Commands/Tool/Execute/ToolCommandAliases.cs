@@ -5,6 +5,7 @@ using System.CommandLine;
 using Microsoft.DotNet.Cli.Extensions;
 using Microsoft.DotNet.Cli.Telemetry;
 using Microsoft.DotNet.Cli.Utils;
+using Microsoft.DotNet.Cli.Utils.Extensions;
 
 namespace Microsoft.DotNet.Cli.Commands.Tool.Execute;
 
@@ -17,6 +18,9 @@ internal static class ToolCommandAliases
     internal const string RedirectEnvironmentVariable = "DOTNET_CLI_USE_BUILDX_TESTX";
 
     internal const string AutoRedirectValue = "auto";
+
+    // The original built-in invocation, kept so a redirect can fall back if the tool can't be acquired.
+    private static (string Command, string[] Args)? s_redirectedBuiltInCommand;
 
     /// <summary>
     /// Off unless opted in: a true value always enables the redirect, and <c>auto</c> enables it only
@@ -54,8 +58,36 @@ internal static class ToolCommandAliases
         string command = parseResult.RootSubCommandResult();
         Reporter.Verbose.WriteLine($"Redirecting 'dotnet {command}' to 'dotnet {GetRedirectTarget(command)}' because {RedirectEnvironmentVariable} is enabled (value: '{Env.GetEnvironmentVariable(RedirectEnvironmentVariable)}').");
         DisableBuiltInCommandRedirectForChild();
+        s_redirectedBuiltInCommand = (command, args);
         args = redirectedArgs;
         return true;
+    }
+
+    internal static bool CanFallBackToBuiltInCommand => s_redirectedBuiltInCommand is not null;
+
+    /// <summary>
+    /// Runs the original built-in command after the redirect target could not be acquired, telling the
+    /// caller (often an agent) why the redirect exists and how to restore it.
+    /// </summary>
+    internal static int FallBackToBuiltInCommand(Exception error, CancellationToken cancellationToken)
+    {
+        var (command, args) = s_redirectedBuiltInCommand!.Value;
+        s_redirectedBuiltInCommand = null;
+        string target = GetRedirectTarget(command)!;
+        string packageId = GetPackageId(target)!;
+        string reason = error.Message.Split('\n', 2)[0].Trim();
+
+        Reporter.Error.WriteLine($"""
+            warning: Could not acquire the '{packageId}' tool, so 'dotnet {command}' is running the built-in command instead.
+              Why: {RedirectEnvironmentVariable}={Env.GetEnvironmentVariable(RedirectEnvironmentVariable)} routes 'dotnet {command}' to 'dotnet {target}', which skips up-to-date projects and reuses a warm build server to make repeated builds faster.
+              Cause: {reason}
+              To fix, do one of the following:
+                - Add a NuGet feed that contains '{packageId}' to the NuGet.Config used by this directory (sign in if the feed requires authentication).
+                - Install the tool: dotnet tool install --global {packageId} --prerelease
+                - Set {RedirectEnvironmentVariable}=0 to always use the built-in 'dotnet {command}'.
+            """.Yellow());
+
+        return CommandInvocation.ExecuteInternalCommand(Parser.Parse(args), cancellationToken);
     }
 
     internal static bool ShouldHandleRedirectInManaged(ParseResult parseResult) =>

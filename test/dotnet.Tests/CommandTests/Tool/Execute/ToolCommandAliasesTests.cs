@@ -105,5 +105,34 @@ namespace Microsoft.DotNet.Tests.ParserTests
                 .Execute()
                 .Should().Pass().And.HaveStdOutContaining($"{alias} App.csproj --no-server");
         }
+
+        [TestMethod]
+        [DataRow("build", "Microsoft.DotNet.BuildX", "true")]
+        [DataRow("test", "Microsoft.DotNet.TestX", "false")]
+        public void RedirectFallsBackToBuiltInWhenToolCannotBeAcquired(string command, string packageId, string enableAot)
+        {
+            string directory = TestAssetsManager.CreateTestDirectory().Path;
+            string emptyFeed = Directory.CreateDirectory(Path.Combine(directory, "feed")).FullName;
+            File.WriteAllText(Path.Combine(directory, "NuGet.Config"), $"""
+                <configuration>
+                  <packageSources>
+                    <clear />
+                    <add key="empty" value="{emptyFeed}" />
+                  </packageSources>
+                </configuration>
+                """);
+
+            new DotnetCommand(Log, command, "--help")
+                .WithWorkingDirectory(directory)
+                .WithEnvironmentVariable("NUGET_PACKAGES", Path.Combine(directory, "packages"))
+                .WithEnvironmentVariable("DOTNET_CLI_HOME", Path.Combine(directory, "home"))
+                .WithEnvironmentVariable("DOTNET_CLI_ENABLEAOT", enableAot)
+                .WithEnvironmentVariable(ToolCommandAliases.RedirectEnvironmentVariable, "1")
+                .Execute()
+                .Should().Pass()
+                .And.HaveStdOutContaining($"dotnet {command} [")
+                .And.HaveStdErrContaining($"Could not acquire the '{packageId}' tool")
+                .And.HaveStdErrContaining($"{ToolCommandAliases.RedirectEnvironmentVariable}=0");
+        }
     }
 }
