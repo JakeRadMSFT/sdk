@@ -62,24 +62,22 @@ namespace Microsoft.DotNet.Tests.ParserTests
         }
 
         [TestMethod]
-        [DataRow("1", false, true)]
-        [DataRow("true", false, true)]
-        [DataRow("0", true, false)]
-        [DataRow("false", true, false)]
-        [DataRow("invalid", true, false)]
-        [DataRow(null, true, true)]
-        [DataRow(null, false, false)]
-        public void RedirectUsesAgentDetectionUnlessExplicitlyConfigured(string? value, bool isAgentEnvironment, bool expected)
+        [DataRow("1", true)]
+        [DataRow("true", true)]
+        [DataRow("0", false)]
+        [DataRow("false", false)]
+        [DataRow("invalid", false)]
+        [DataRow(null, false)]
+        public void RedirectIsOptIn(string? value, bool expected)
         {
-            ToolCommandAliases.GetRedirectEnabled(value, isAgentEnvironment).Should().Be(expected);
+            ToolCommandAliases.GetRedirectEnabled(value).Should().Be(expected);
         }
 
         [TestMethod]
-        [DataRow("build", "buildx", "true", false)]
-        [DataRow("test", "testx", "false", false)]
-        [DataRow("testx", "testx", "true", false)]
-        [DataRow("build", "buildx", "true", true)]
-        public void ToolDoesNotInheritRedirectSwitch(string command, string alias, string enableAot, bool enableForAgent)
+        [DataRow("build", "buildx", "true")]
+        [DataRow("test", "testx", "false")]
+        [DataRow("testx", "testx", "true")]
+        public void ToolDoesNotInheritRedirectSwitch(string command, string alias, string enableAot)
         {
             string directory = TestAssetsManager.CreateTestDirectory().Path;
             string variable = ToolCommandAliases.RedirectEnvironmentVariable;
@@ -96,22 +94,11 @@ namespace Microsoft.DotNet.Tests.ParserTests
                 File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
 
-            var dotnetCommand = new DotnetCommand(Log, command, "App.csproj", "--no-server");
-            if (enableForAgent)
-            {
-                dotnetCommand
-                    .WithEnvironmentVariable("AI_AGENT", "github_copilot_app_agent");
-                dotnetCommand.EnvironmentToRemove.Add(variable);
-            }
-            else
-            {
-                dotnetCommand.WithEnvironmentVariable(variable, "true");
-            }
-
-            dotnetCommand
+            new DotnetCommand(Log, command, "App.csproj", "--no-server")
                 .WithWorkingDirectory(directory)
                 .WithEnvironmentVariable("PATH", directory + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"))
                 .WithEnvironmentVariable("DOTNET_CLI_ENABLEAOT", enableAot)
+                .WithEnvironmentVariable(variable, "true")
                 .Execute()
                 .Should().Pass().And.HaveStdOutContaining($"{alias} App.csproj --no-server");
         }

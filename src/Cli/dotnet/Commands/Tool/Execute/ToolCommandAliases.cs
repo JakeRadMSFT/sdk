@@ -3,7 +3,6 @@
 
 using System.CommandLine;
 using Microsoft.DotNet.Cli.Extensions;
-using Microsoft.DotNet.Cli.Telemetry;
 using Microsoft.DotNet.Cli.Utils;
 
 namespace Microsoft.DotNet.Cli.Commands.Tool.Execute;
@@ -16,21 +15,10 @@ internal static class ToolCommandAliases
 {
     internal const string RedirectEnvironmentVariable = "DOTNET_CLI_USE_BUILDX_TESTX";
 
-    internal static bool IsRedirectEnabled
-    {
-        get
-        {
-            string? value = Env.GetEnvironmentVariable(RedirectEnvironmentVariable);
-            return GetRedirectEnabled(
-                value,
-                value is null && new LLMEnvironmentDetectorForTelemetry().IsLLMEnvironment());
-        }
-    }
+    internal static bool IsRedirectEnabled => GetRedirectEnabled(Env.GetEnvironmentVariable(RedirectEnvironmentVariable));
 
-    internal static bool GetRedirectEnabled(string? value, bool isAgentEnvironment) =>
-        value is null
-            ? isAgentEnvironment
-            : EnvironmentVariableParser.ParseBool(value, defaultValue: false);
+    internal static bool GetRedirectEnabled(string? value) =>
+        EnvironmentVariableParser.ParseBool(value, defaultValue: false);
 
     internal static string? GetPackageId(string? commandName) => commandName switch
     {
@@ -51,8 +39,7 @@ internal static class ToolCommandAliases
         }
 
         string command = parseResult.RootSubCommandResult();
-        Reporter.Verbose.WriteLine(
-            $"Redirecting 'dotnet {command}' to 'dotnet {GetRedirectTarget(command)}' because {RedirectEnvironmentVariable} is enabled or an LLM environment was detected.");
+        Reporter.Verbose.WriteLine($"Redirecting 'dotnet {command}' to 'dotnet {GetRedirectTarget(command)}' because {RedirectEnvironmentVariable} is enabled.");
         DisableBuiltInCommandRedirectForChild();
         args = redirectedArgs;
         return true;

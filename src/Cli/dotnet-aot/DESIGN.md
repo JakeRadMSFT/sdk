@@ -155,10 +155,9 @@ unchanged validated cache; other shorthand shapes defer. The native path also su
 `dotnet run --file` and positional `dotnet run app.cs`.
 
 The experimental `DOTNET_CLI_USE_BUILDX_TESTX` switch sends `build`, `test`, and the corresponding
-explicit aliases to the managed CLI. When unset, the CLI enables redirection in environments
-detected by `LLMEnvironmentDetectorForTelemetry`; explicit `1` enables it and explicit `0` disables
-it. The managed CLI sets the switch to `0` before launching either tool so their own SDK calls run
-the built-in commands. Unresolved aliases use `dotnet tool exec`
+explicit aliases to the managed CLI. It is opt-in: unset or `0` uses the built-in commands, and `1`
+enables redirection regardless of the detected environment. The managed CLI sets the switch to `0`
+before launching either tool so their own SDK calls run the built-in commands. Unresolved aliases use `dotnet tool exec`
 with the standard NuGet configuration from the current working directory, including package source
 mapping. Configure the feed for the tool packages in `NuGet.Config`; the SDK does not select a feed.
 
