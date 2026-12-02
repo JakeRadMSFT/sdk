@@ -13,7 +13,6 @@ namespace Microsoft.DotNet.Cli.Commands.Tool.Execute;
 /// </summary>
 internal static class ToolCommandAliases
 {
-    internal const string InternalToolingSource = "https://devdiv.pkgs.visualstudio.com/_packaging/dotnet-core-internal-tooling/nuget/v3/index.json";
     internal const string RedirectEnvironmentVariable = "DOTNET_CLI_USE_BUILDX_TESTX";
 
     internal static bool IsRedirectEnabled => EnvironmentVariableParser.ParseBool(
@@ -84,7 +83,8 @@ internal static class ToolCommandAliases
     };
 
     /// <summary>
-    /// Reparses an aliased command as <c>dotnet tool exec &lt;package&gt; --prerelease --source &lt;feed&gt; -- &lt;args&gt;</c>.
+    /// Reparses an aliased command as <c>dotnet tool exec &lt;package&gt; --prerelease -- &lt;args&gt;</c>,
+    /// using the standard NuGet configuration.
     /// </summary>
     /// <returns>The reparsed invocation, or <see langword="null"/> when the command is not aliased.</returns>
     internal static ParseResult? TryParseAsToolExecute(ParseResult parseResult, string[] args)
@@ -94,6 +94,6 @@ internal static class ToolCommandAliases
             return null;
         }
 
-        return Parser.Parse(["tool", "exec", packageId, "--prerelease", "--source", InternalToolingSource, "--", .. args.GetSubArguments()]);
+        return Parser.Parse(["tool", "exec", packageId, "--prerelease", "--", .. args.GetSubArguments()]);
     }
 }

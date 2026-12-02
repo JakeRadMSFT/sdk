@@ -156,7 +156,9 @@ unchanged validated cache; other shorthand shapes defer. The native path also su
 
 The experimental `DOTNET_CLI_USE_BUILDX_TESTX` switch sends `build`, `test`, and the corresponding
 explicit aliases to the managed CLI. It owns the redirect and clears the switch before launching
-either tool so their own SDK calls run the built-in commands.
+either tool so their own SDK calls run the built-in commands. Unresolved aliases use `dotnet tool exec`
+with the standard NuGet configuration from the current working directory, including package source
+mapping. Configure the feed for the tool packages in `NuGet.Config`; the SDK does not select a feed.
 
 **No-build file launch** — `AotRunCommand` handles explicit `--file` and positional
 `dotnet run <path> --no-build` when the prior cache records a synthetic CSC build. Positional discovery runs natively

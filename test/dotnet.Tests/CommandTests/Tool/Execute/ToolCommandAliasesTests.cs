@@ -12,7 +12,7 @@ namespace Microsoft.DotNet.Tests.ParserTests
         [TestMethod]
         [DataRow("buildx", "Microsoft.DotNet.BuildX")]
         [DataRow("testx", "Microsoft.DotNet.TestX")]
-        public void AliasedCommandParsesAsPrereleaseToolExecuteFromInternalFeed(string command, string expectedPackageId)
+        public void AliasedCommandParsesAsPrereleaseToolExecuteWithoutSourceOverride(string command, string expectedPackageId)
         {
             string[] args = [command, "App.csproj", "--no-server", "--", "--filter", "Name=A"];
 
@@ -23,7 +23,7 @@ namespace Microsoft.DotNet.Tests.ParserTests
             var definition = Assert.IsExactInstanceOfType<ToolExecuteCommandDefinition>(result.CommandResult.Command);
             result.GetValue(definition.PackageIdentityArgument).Id.Should().Be(expectedPackageId);
             result.GetValue(definition.PrereleaseOption).Should().BeTrue();
-            result.GetValue(definition.SourceOption).Should().Equal(ToolCommandAliases.InternalToolingSource);
+            result.GetValue(definition.SourceOption).Should().BeNullOrEmpty();
             result.GetValue(definition.CommandArgument).Should().Equal("App.csproj", "--no-server", "--", "--filter", "Name=A");
         }
 
