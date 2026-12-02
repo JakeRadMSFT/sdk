@@ -14,6 +14,10 @@ namespace Microsoft.DotNet.Cli.Commands.Tool.Execute;
 internal static class ToolCommandAliases
 {
     internal const string InternalToolingSource = "https://devdiv.pkgs.visualstudio.com/_packaging/dotnet-core-internal-tooling/nuget/v3/index.json";
+    internal const string RedirectEnvironmentVariable = "DOTNET_CLI_USE_BUILDX_TESTX";
+
+    internal static bool IsRedirectEnabled => EnvironmentVariableParser.ParseBool(
+        Env.GetEnvironmentVariable(RedirectEnvironmentVariable), defaultValue: false);
 
     internal static string? GetPackageId(string? commandName) => commandName switch
     {
@@ -23,47 +27,40 @@ internal static class ToolCommandAliases
     };
 
     /// <summary>
-    /// Built-in commands that can be redirected to another command through an environment variable,
-    /// e.g. <c>DOTNET_CLI_BUILD_COMMAND=buildx</c> makes <c>dotnet build</c> run <c>dotnet buildx</c>.
-    /// </summary>
-    internal static readonly IReadOnlyDictionary<string, string> RedirectEnvironmentVariables = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["build"] = "DOTNET_CLI_BUILD_COMMAND",
-        ["test"] = "DOTNET_CLI_TEST_COMMAND",
-    };
-
-    /// <summary>
-    /// Applies <see cref="TryRedirectBuiltInCommand"/> from the process environment. Shared by the managed and
-    /// NativeAOT entry points, which must reparse <paramref name="args"/> when this returns <see langword="true"/>.
+    /// Applies <see cref="TryRedirectBuiltInCommand"/> in the managed CLI. The caller must reparse
+    /// <paramref name="args"/> when this returns <see langword="true"/>.
     /// </summary>
     internal static bool TryApplyBuiltInCommandRedirect(ParseResult parseResult, ref string[] args)
     {
-        if (TryRedirectBuiltInCommand(parseResult, args, Env.GetEnvironmentVariable, out string? environmentVariable) is not { } redirectedArgs)
+        if (TryRedirectBuiltInCommand(parseResult, args, IsRedirectEnabled) is not { } redirectedArgs)
         {
             return false;
         }
 
-        Reporter.Verbose.WriteLine($"Redirecting 'dotnet {parseResult.RootSubCommandResult()}' to 'dotnet {string.Join(' ', redirectedArgs)}' because {environmentVariable} is set.");
-        // Clear the variable so the target tool's own 'dotnet build'/'dotnet test' calls run the built-in command.
-        Environment.SetEnvironmentVariable(environmentVariable!, null);
+        string command = parseResult.RootSubCommandResult();
+        Reporter.Verbose.WriteLine($"Redirecting 'dotnet {command}' to 'dotnet {GetRedirectTarget(command)}' because {RedirectEnvironmentVariable} is enabled.");
+        ClearBuiltInCommandRedirect();
         args = redirectedArgs;
         return true;
     }
 
+    internal static bool ShouldHandleRedirectInManaged(ParseResult parseResult) =>
+        IsRedirectEnabled && (GetRedirectTarget(parseResult.RootSubCommandResult()) is not null || IsPackageAlias(parseResult));
+
+    internal static bool IsPackageAlias(ParseResult parseResult) =>
+        GetPackageId(parseResult.GetValue(Parser.RootCommand.DotnetSubCommand)) is not null;
+
+    // Both tools can spawn a built-in build or test. Do not pass the opt-in on to them.
+    internal static void ClearBuiltInCommandRedirect() =>
+        Environment.SetEnvironmentVariable(RedirectEnvironmentVariable, null);
+
     /// <summary>
-    /// Replaces a redirectable built-in command (see <see cref="RedirectEnvironmentVariables"/>) with the
-    /// command named by its environment variable, keeping every other argument.
+    /// Replaces a redirectable built-in command with its tool alias, keeping every other argument.
     /// </summary>
-    /// <param name="environmentVariable">The variable that requested the redirect, so the caller can clear it
-    /// and keep the target tool's own <c>dotnet build</c>/<c>dotnet test</c> calls from redirecting again.</param>
-    /// <returns>The rewritten arguments, or <see langword="null"/> when no redirect applies.</returns>
-    internal static string[]? TryRedirectBuiltInCommand(ParseResult parseResult, string[] args, Func<string, string?> getEnvironmentVariable, out string? environmentVariable)
+    internal static string[]? TryRedirectBuiltInCommand(ParseResult parseResult, string[] args, bool enabled)
     {
-        environmentVariable = null;
         string command = parseResult.RootSubCommandResult();
-        if (!RedirectEnvironmentVariables.TryGetValue(command, out string? variable)
-            || getEnvironmentVariable(variable)?.Trim() is not { Length: > 0 } target
-            || target == command)
+        if (!enabled || GetRedirectTarget(command) is not { } target)
         {
             return null;
         }
@@ -74,11 +71,17 @@ internal static class ToolCommandAliases
             return null;
         }
 
-        environmentVariable = variable;
         string[] redirected = (string[])args.Clone();
         redirected[commandIndex] = target;
         return redirected;
     }
+
+    private static string? GetRedirectTarget(string command) => command switch
+    {
+        "build" => "buildx",
+        "test" => "testx",
+        _ => null,
+    };
 
     /// <summary>
     /// Reparses an aliased command as <c>dotnet tool exec &lt;package&gt; --prerelease --source &lt;feed&gt; -- &lt;args&gt;</c>.

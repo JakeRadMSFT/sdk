@@ -154,6 +154,10 @@ executed twice. If resolution returns no command, reuse-only implicit file-based
 unchanged validated cache; other shorthand shapes defer. The native path also supports explicit
 `dotnet run --file` and positional `dotnet run app.cs`.
 
+The experimental `DOTNET_CLI_USE_BUILDX_TESTX` switch sends `build`, `test`, and the corresponding
+explicit aliases to the managed CLI. It owns the redirect and clears the switch before launching
+either tool so their own SDK calls run the built-in commands.
+
 **No-build file launch** — `AotRunCommand` handles explicit `--file` and positional
 `dotnet run <path> --no-build` when the prior cache records a synthetic CSC build. Positional discovery runs natively
 only when the current directory contains no project; otherwise it defers so the project receives

@@ -7,7 +7,7 @@ using Parser = Microsoft.DotNet.Cli.Parser;
 namespace Microsoft.DotNet.Tests.ParserTests
 {
     [TestClass]
-    public class ToolCommandAliasesTests
+    public class ToolCommandAliasesTests : SdkTest
     {
         [TestMethod]
         [DataRow("buildx", "Microsoft.DotNet.BuildX")]
@@ -39,31 +39,56 @@ namespace Microsoft.DotNet.Tests.ParserTests
         }
 
         [TestMethod]
-        [DataRow("build", "DOTNET_CLI_BUILD_COMMAND", "buildx")]
-        [DataRow("test", "DOTNET_CLI_TEST_COMMAND", "testx")]
-        public void BuiltInCommandRedirectsWhenEnvironmentVariableIsSet(string command, string variable, string target)
+        [DataRow("build", "buildx")]
+        [DataRow("test", "testx")]
+        public void BuiltInCommandRedirectsWhenEnabled(string command, string target)
         {
             string[] args = ["-d", command, "App.csproj", "-c", "Release", "--", command];
 
-            var redirected = ToolCommandAliases.TryRedirectBuiltInCommand(
-                Parser.Parse(args), args, name => name == variable ? target : null, out string? environmentVariable);
+            var redirected = ToolCommandAliases.TryRedirectBuiltInCommand(Parser.Parse(args), args, enabled: true);
 
             redirected.Should().Equal("-d", target, "App.csproj", "-c", "Release", "--", command);
-            environmentVariable.Should().Be(variable);
         }
 
         [TestMethod]
-        [DataRow("build", null)]
-        [DataRow("build", "")]
-        [DataRow("build", "build")]
-        [DataRow("publish", "buildx")]
-        public void BuiltInCommandIsNotRedirected(string command, string? target)
+        [DataRow("build", false)]
+        [DataRow("test", false)]
+        [DataRow("publish", true)]
+        public void BuiltInCommandIsNotRedirected(string command, bool enabled)
         {
             string[] args = [command];
 
-            ToolCommandAliases.TryRedirectBuiltInCommand(Parser.Parse(args), args, _ => target, out string? environmentVariable)
-                .Should().BeNull();
-            environmentVariable.Should().BeNull();
+            ToolCommandAliases.TryRedirectBuiltInCommand(Parser.Parse(args), args, enabled).Should().BeNull();
+        }
+
+        [TestMethod]
+        [DataRow("build", "buildx", "true")]
+        [DataRow("test", "testx", "false")]
+        [DataRow("testx", "testx", "true")]
+        public void ToolDoesNotInheritRedirectSwitch(string command, string alias, string enableAot)
+        {
+            string directory = TestAssetsManager.CreateTestDirectory().Path;
+            string variable = ToolCommandAliases.RedirectEnvironmentVariable;
+            if (OperatingSystem.IsWindows())
+            {
+                File.WriteAllText(
+                    Path.Combine(directory, $"dotnet-{alias}.cmd"),
+                    $"@echo off\r\nif defined {variable} exit /b 31\r\necho {alias} %*\r\n");
+            }
+            else
+            {
+                string path = Path.Combine(directory, $"dotnet-{alias}");
+                File.WriteAllText(path, $"#!/bin/sh\nif [ \"${{{variable}+set}}\" ]; then exit 31; fi\nprintf '{alias} %s\\n' \"$*\"\n");
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            new DotnetCommand(Log, command, "App.csproj", "--no-server")
+                .WithWorkingDirectory(directory)
+                .WithEnvironmentVariable("PATH", directory + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"))
+                .WithEnvironmentVariable("DOTNET_CLI_ENABLEAOT", enableAot)
+                .WithEnvironmentVariable(variable, "true")
+                .Execute()
+                .Should().Pass().And.HaveStdOutContaining($"{alias} App.csproj --no-server");
         }
     }
 }

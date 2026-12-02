@@ -236,17 +236,13 @@ static unsafe partial class NativeEntryPoint
                 CancellationToken aotCancellationToken =
                     processLifecycle is null ? cancellationToken : ProcessLifecycle.CancellationToken;
                 ParseResult? parseResult = null;
+                bool redirectInManaged;
                 using (var parse = Activities.Source.StartActivity("parse"))
                 {
                     parseResult = Parser.Parse(args);
 
-                    // Redirect before dispatch so a redirected built-in (e.g. build -> buildx) resolves as an
-                    // external command here, or reaches the managed fallback with the rewritten args.
-                    if (ToolCommandAliases.TryApplyBuiltInCommandRedirect(parseResult, ref args))
-                    {
-                        parseResult = Parser.Parse(args);
-                    }
-
+                    // Let the same runtime clear the redirect environment and launch the tool.
+                    redirectInManaged = ToolCommandAliases.ShouldHandleRedirectInManaged(parseResult);
                     mainActivity?.SetDisplayName(parseResult);
                 }
 
@@ -260,7 +256,7 @@ static unsafe partial class NativeEntryPoint
                 bool firstRunCompleted;
                 try
                 {
-                    firstRunCompleted = FirstRunExperience.Setup(parseResult);
+                    firstRunCompleted = !redirectInManaged && FirstRunExperience.Setup(parseResult);
                 }
                 catch (Exception ex)
                 {
