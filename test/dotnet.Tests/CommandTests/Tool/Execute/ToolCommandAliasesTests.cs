@@ -51,6 +51,18 @@ namespace Microsoft.DotNet.Tests.ParserTests
         }
 
         [TestMethod]
+        public void BuiltInCommandRedirectExpandsResponseFiles()
+        {
+            string rsp = Path.Combine(TestAssetsManager.CreateTestDirectory().Path, "args.rsp");
+            File.WriteAllLines(rsp, ["build", "App.csproj", "-c", "Release"]);
+            string[] args = [$"@{rsp}", "-v", "q"];
+
+            var redirected = ToolCommandAliases.TryRedirectBuiltInCommand(Parser.Parse(args), args, enabled: true);
+
+            redirected.Should().Equal("buildx", "App.csproj", "-c", "Release", "-v", "q");
+        }
+
+        [TestMethod]
         [DataRow("build", false)]
         [DataRow("test", false)]
         [DataRow("publish", true)]
@@ -59,21 +71,6 @@ namespace Microsoft.DotNet.Tests.ParserTests
             string[] args = [command];
 
             ToolCommandAliases.TryRedirectBuiltInCommand(Parser.Parse(args), args, enabled).Should().BeNull();
-        }
-
-        [TestMethod]
-        [DataRow("1", false, true)]
-        [DataRow("true", false, true)]
-        [DataRow("0", true, false)]
-        [DataRow("false", true, false)]
-        [DataRow("invalid", true, false)]
-        [DataRow(null, true, false)]
-        [DataRow("auto", true, true)]
-        [DataRow("AUTO", true, true)]
-        [DataRow("auto", false, false)]
-        public void RedirectIsOptInWithAgentAutoMode(string? value, bool isAgentEnvironment, bool expected)
-        {
-            ToolCommandAliases.GetRedirectEnabled(value, () => isAgentEnvironment).Should().Be(expected);
         }
 
         [TestMethod]

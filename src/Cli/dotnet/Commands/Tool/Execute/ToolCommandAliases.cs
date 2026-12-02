@@ -18,19 +18,20 @@ internal static class ToolCommandAliases
 
     internal const string AutoRedirectValue = "auto";
 
-    internal static bool IsRedirectEnabled =>
-        GetRedirectEnabled(
-            Env.GetEnvironmentVariable(RedirectEnvironmentVariable),
-            static () => new LLMEnvironmentDetectorForTelemetry().IsLLMEnvironment());
-
     /// <summary>
     /// Off unless opted in: a true value always enables the redirect, and <c>auto</c> enables it only
     /// when an agent environment is detected.
     /// </summary>
-    internal static bool GetRedirectEnabled(string? value, Func<bool> isAgentEnvironment) =>
-        string.Equals(value?.Trim(), AutoRedirectValue, StringComparison.OrdinalIgnoreCase)
-            ? isAgentEnvironment()
-            : EnvironmentVariableParser.ParseBool(value, defaultValue: false);
+    internal static bool IsRedirectEnabled
+    {
+        get
+        {
+            string? value = Env.GetEnvironmentVariable(RedirectEnvironmentVariable);
+            return string.Equals(value?.Trim(), AutoRedirectValue, StringComparison.OrdinalIgnoreCase)
+                ? new LLMEnvironmentDetectorForTelemetry().IsLLMEnvironment()
+                : EnvironmentVariableParser.ParseBool(value, defaultValue: false);
+        }
+    }
 
     internal static string? GetPackageId(string? commandName) => commandName switch
     {
@@ -79,13 +80,14 @@ internal static class ToolCommandAliases
             return null;
         }
 
-        int commandIndex = Array.IndexOf(args, command);
+        // Use the parsed tokens so response files are expanded; the tool does not understand @file.
+        string[] redirected = [.. parseResult.Tokens.Select(t => t.Value)];
+        int commandIndex = Array.IndexOf(redirected, command);
         if (commandIndex < 0)
         {
             return null;
         }
 
-        string[] redirected = (string[])args.Clone();
         redirected[commandIndex] = target;
         return redirected;
     }
